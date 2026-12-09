@@ -1,0 +1,253 @@
+package com.heating.repair.data.repo
+
+import com.heating.repair.data.dao.HistoryDao
+import com.heating.repair.data.dao.TicketDao
+import com.heating.repair.data.entity.HistoryEntity
+import com.heating.repair.data.entity.TicketEntity
+import com.heating.repair.model.HistoryAction
+import com.heating.repair.model.TicketSource
+import com.heating.repair.model.TicketStatus
+import kotlinx.coroutines.flow.Flow
+
+/**
+ * 工单仓库：所有写操作在这里统一补 updatedAt / rev / deviceId 并写历史。
+ * UI 层只和它打交道，不直接碰 DAO。
+ */
+class TicketRepository(
+    private val ticketDao: TicketDao,
+    private val historyDao: HistoryDao,
+    private val deviceId: String,
+    private val clock: () -> Long = System::currentTimeMillis
+) {
+
+    fun observeActive(): Flow<List<TicketEntity>> = ticketDao.observeActive()
+    fun observeDeleted(): Flow<List<TicketEntity>> = ticketDao.observeDeleted()
+    fun observeTicket(id: String): Flow<TicketEntity?> = ticketDao.observeById(id)
+    fun observeHistory(ticketId: String): Flow<List<HistoryEntity>> = historyDao.observeByTicket(ticketId)
+    fun observeActiveCount(): Flow<Int> = ticketDao.observeActiveCount()
+    fun observeCountByStatus(status: TicketStatus): Flow<Int> =
+        ticketDao.observeCountByStatus(status.label)
+
+    suspend fun getTicket(id: String): TicketEntity? = ticketDao.findById(id)
+
+    /** 已有工单的指纹集合，用于导入时提示「疑似重复」 */
+    suspend fun existingFingerprints(): Set<String> =
+        ticketDao.findAllActive().map { it.fingerprint() }.toSet()
+
+    /** 批量新建（导入确认后调用） */
+    suspend fun createTickets(tickets: List<TicketEntity>, source: TicketSource): Int {
+        if (tickets.isEmpty()) return 0
+        val now = clock()
+        val prepared = tickets.map {
+            it.copy(
+                source = source.name,
+                createdAt = if (it.createdAt == 0L) now else it.createdAt,
+                updatedAt = now,
+                rev = 1,
+                deviceId = deviceId
+            )
+        }
+        ticketDao.upsertAll(prepared)
+        val histories = prepared.map {
+            HistoryEntity(
+                ticketId = it.id,
+                action = HistoryAction.CREATE.name,
+                detail = "从「${source.label}」导入",
+                deviceId = deviceId,
+                createdAt = now
+            )
+        }
+        historyDao.insertAll(histories)
+        return prepared.size
+    }
+
+    /** 详情页保存：按字段 diff 写历史 */
+    suspend fun saveEdits(original: TicketEntity, edited: TicketEntity) {
+        val changes = diff(original, edited)
+        if (changes.isEmpty()) return
+        val now = clock()
+        val saved = edited.copy(updatedAt = now, rev = original.rev + 1, deviceId = deviceId)
+        ticketDao.upsert(saved)
+        val histories = changes.map { change ->
+            val action = when (change.field) {
+                FIELD_STATUS -> HistoryAction.STATUS
+                FIELD_CONTACT_NOTE -> HistoryAction.NOTE
+                else -> HistoryAction.EDIT
+            }
+            HistoryEntity(
+                ticketId = saved.id,
+                action = action.name,
+                detail = when (change.field) {
+                    FIELD_STATUS -> "状态：${change.before} → ${change.after}"
+                    FIELD_CONTACT_NOTE -> "联系备注：${change.after.ifBlank { "（清空）" }}"
+                    else -> "修改${change.field}：${change.before.ifBlank { "（空）" }} → ${change.after.ifBlank { "（空）" }}"
+                },
+                fieldName = change.field,
+                before = change.before,
+                after = change.after,
+                deviceId = deviceId,
+                createdAt = now
+            )
+        }
+        historyDao.insertAll(histories)
+    }
+
+    suspend fun setStatus(id: String, status: TicketStatus) {
+        val ticket = ticketDao.findById(id) ?: return
+        if (ticket.status == status) return
+        val now = clock()
+        val completedAt = when {
+            status.isDone -> now
+            else -> null
+        }
+        ticketDao.upsert(
+            ticket.copy(
+                status = status,
+                completedAt = completedAt,
+                updatedAt = now,
+                rev = ticket.rev + 1,
+                deviceId = deviceId
+            )
+        )
+        historyDao.insert(
+            HistoryEntity(
+                ticketId = id,
+                action = HistoryAction.STATUS.name,
+                detail = "状态：${ticket.status.label} → ${status.label}",
+                fieldName = FIELD_STATUS,
+                before = ticket.status.label,
+                after = status.label,
+                deviceId = deviceId,
+                createdAt = now
+            )
+        )
+    }
+
+    suspend fun setContactNote(id: String, note: String) {
+        val ticket = ticketDao.findById(id) ?: return
+        if (ticket.contactNote == note) return
+        val now = clock()
+        ticketDao.upsert(
+            ticket.copy(
+                contactNote = note,
+                updatedAt = now,
+                rev = ticket.rev + 1,
+                deviceId = deviceId
+            )
+        )
+        historyDao.insert(
+            HistoryEntity(
+                ticketId = id,
+                action = HistoryAction.NOTE.name,
+                detail = "联系备注：${note.ifBlank { "（清空）" }}",
+                fieldName = FIELD_CONTACT_NOTE,
+                before = ticket.contactNote,
+                after = note,
+                deviceId = deviceId,
+                createdAt = now
+            )
+        )
+    }
+
+    /** 拨号动作留痕（不计入工单 rev） */
+    suspend fun logCall(id: String) {
+        historyDao.insert(
+            HistoryEntity(
+                ticketId = id,
+                action = HistoryAction.CONTACT.name,
+                detail = "拨打了业主电话",
+                deviceId = deviceId,
+                createdAt = clock()
+            )
+        )
+    }
+
+    suspend fun softDelete(id: String) {
+        val ticket = ticketDao.findById(id) ?: return
+        val now = clock()
+        ticketDao.softDelete(id, now)
+        historyDao.insert(
+            HistoryEntity(
+                ticketId = id,
+                action = HistoryAction.DELETE.name,
+                detail = "删除工单（可在最近删除中恢复）",
+                deviceId = deviceId,
+                createdAt = now
+            )
+        )
+        @Suppress("UNUSED_VARIABLE")
+        val untouched = ticket.id
+    }
+
+    suspend fun restore(id: String) {
+        val ticket = ticketDao.findById(id) ?: return
+        val now = clock()
+        ticketDao.restore(id, now)
+        historyDao.insert(
+            HistoryEntity(
+                ticketId = id,
+                action = HistoryAction.RESTORE.name,
+                detail = "恢复工单",
+                deviceId = deviceId,
+                createdAt = now
+            )
+        )
+        @Suppress("UNUSED_VARIABLE")
+        val untouched = ticket.id
+    }
+
+    /** 永久删除（最近删除页使用） */
+    suspend fun hardDelete(id: String) {
+        val ticket = ticketDao.findById(id) ?: return
+        ticketDao.deleteById(id)
+        historyDao.insert(
+            HistoryEntity(
+                ticketId = id,
+                action = HistoryAction.DELETE.name,
+                detail = "永久删除工单（不可恢复）",
+                deviceId = deviceId,
+                createdAt = clock()
+            )
+        )
+        @Suppress("UNUSED_VARIABLE")
+        val untouched = ticket.id
+    }
+
+    suspend fun allTickets(): List<TicketEntity> = ticketDao.findAll()
+    suspend fun allHistory(): List<HistoryEntity> = historyDao.findAll()
+
+    private data class Change(val field: String, val before: String, val after: String)
+
+    private fun diff(a: TicketEntity, b: TicketEntity): List<Change> {
+        val result = mutableListOf<Change>()
+        fun compare(field: String, fieldKey: String, old: String, new: String) {
+            if (old != new) result += Change(fieldKey, old, new)
+        }
+        compare("小区", FIELD_COMMUNITY, a.community, b.community)
+        compare("楼栋", FIELD_BUILDING, a.building, b.building)
+        compare("单元", FIELD_UNIT, a.unit, b.unit)
+        compare("房号", FIELD_ROOM, a.room, b.room)
+        compare("业主", FIELD_OWNER, a.owner, b.owner)
+        compare("电话", FIELD_PHONE, a.phone, b.phone)
+        compare("备用电话", FIELD_PHONE2, a.phone2, b.phone2)
+        compare("故障描述", FIELD_CONTENT, a.content, b.content)
+        compare("维修人", FIELD_ASSIGNEE, a.assignee, b.assignee)
+        compare("联系备注", FIELD_CONTACT_NOTE, a.contactNote, b.contactNote)
+        compare("状态", FIELD_STATUS, a.status.label, b.status.label)
+        return result
+    }
+
+    companion object {
+        const val FIELD_COMMUNITY = "小区"
+        const val FIELD_BUILDING = "楼栋"
+        const val FIELD_UNIT = "单元"
+        const val FIELD_ROOM = "房号"
+        const val FIELD_OWNER = "业主"
+        const val FIELD_PHONE = "电话"
+        const val FIELD_PHONE2 = "备用电话"
+        const val FIELD_CONTENT = "故障描述"
+        const val FIELD_ASSIGNEE = "维修人"
+        const val FIELD_STATUS = "状态"
+        const val FIELD_CONTACT_NOTE = "联系备注"
+    }
+}
