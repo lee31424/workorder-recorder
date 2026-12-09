@@ -216,6 +216,18 @@ class TicketRepository(
     suspend fun allTickets(): List<TicketEntity> = ticketDao.findAll()
     suspend fun allHistory(): List<HistoryEntity> = historyDao.findAll()
 
+    /**
+     * 回收站自动清理：删除时间早于保留期的工单会被永久删除。
+     * 历史记录保留（审计用），不随工单一起删。
+     */
+    suspend fun purgeExpiredTrash(
+        now: Long = clock(),
+        retentionDays: Int = TRASH_RETENTION_DAYS
+    ): Int {
+        val cutoff = now - retentionDays * DAY_MILLIS
+        return ticketDao.deleteDeletedBefore(cutoff)
+    }
+
     private data class Change(val field: String, val before: String, val after: String)
 
     private fun diff(a: TicketEntity, b: TicketEntity): List<Change> {
@@ -238,6 +250,10 @@ class TicketRepository(
     }
 
     companion object {
+        /** 回收站保留天数：2 周后自动永久删除 */
+        const val TRASH_RETENTION_DAYS = 14
+        private const val DAY_MILLIS = 24L * 60 * 60 * 1000
+
         const val FIELD_COMMUNITY = "小区"
         const val FIELD_BUILDING = "楼栋"
         const val FIELD_UNIT = "单元"

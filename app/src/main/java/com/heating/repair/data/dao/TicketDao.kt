@@ -50,6 +50,10 @@ interface TicketDao {
     @Query("DELETE FROM tickets WHERE id = :id")
     suspend fun deleteById(id: String)
 
+    /** 清理超过保留期的回收站工单，返回删除条数 */
+    @Query("DELETE FROM tickets WHERE deletedAt IS NOT NULL AND deletedAt <= :cutoff")
+    suspend fun deleteDeletedBefore(cutoff: Long): Int
+
     @Query("DELETE FROM tickets")
     suspend fun deleteAllHard()
 }

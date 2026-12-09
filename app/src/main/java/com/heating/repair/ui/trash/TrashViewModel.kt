@@ -14,11 +14,23 @@ class TrashViewModel(private val repository: TicketRepository) : ViewModel() {
     val deleted: StateFlow<List<TicketEntity>> = repository.observeDeleted()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
+    init {
+        // 进入回收站时也清理一次过期工单
+        viewModelScope.launch { runCatching { repository.purgeExpiredTrash() } }
+    }
+
     fun restore(id: String) {
         viewModelScope.launch { repository.restore(id) }
     }
 
     fun deleteForever(id: String) {
         viewModelScope.launch { repository.hardDelete(id) }
+    }
+
+    fun deleteForeverMany(ids: Set<String>) {
+        if (ids.isEmpty()) return
+        viewModelScope.launch {
+            ids.forEach { repository.hardDelete(it) }
+        }
     }
 }

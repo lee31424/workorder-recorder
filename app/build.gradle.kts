@@ -15,8 +15,8 @@ android {
         applicationId = "com.heating.repair"
         minSdk = 26
         targetSdk = 36
-        versionCode = 5
-        versionName = "1.0.5"
+        versionCode = 6
+        versionName = "1.1.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -27,6 +27,8 @@ android {
             versionNameSuffix = "-debug"
         }
         release {
+            // 内部发布：暂用 debug 签名，便于直接安装；上架前替换为正式 keystore
+            signingConfig = signingConfigs.getByName("debug")
             isMinifyEnabled = false
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
