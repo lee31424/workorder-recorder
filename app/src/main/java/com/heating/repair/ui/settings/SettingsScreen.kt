@@ -41,6 +41,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import com.heating.repair.BuildConfig
 import com.heating.repair.HeatingApp
 import com.heating.repair.model.ThemeMode
 import com.heating.repair.model.TicketStatus
@@ -158,7 +159,7 @@ fun SettingsScreen(
 
             SectionLabel("关于")
             Text(
-                text = "工单助手 1.0.0",
+                text = "工单助手 ${BuildConfig.VERSION_NAME}",
                 style = MaterialTheme.typography.bodyMedium
             )
             Text(
