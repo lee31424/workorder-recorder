@@ -1,18 +1,14 @@
 package com.heating.repair.ui.nav
 
-import android.content.ClipboardManager
-import android.content.Context
 import android.net.Uri
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
-import androidx.compose.ui.platform.LocalContext
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
-import com.heating.repair.parse.TicketParser
 import com.heating.repair.ui.detail.TicketDetailScreen
 import com.heating.repair.ui.imports.TicketImportScreen
 import com.heating.repair.ui.list.TicketListScreen
@@ -33,11 +29,13 @@ object Routes {
 }
 
 @Composable
-fun AppNavHost(sharedText: String?) {
+fun AppNavHost(
+    sharedText: String?,
+    clipboardText: String? = null,
+    onClipboardConsumed: () -> Unit = {}
+) {
     val navController = rememberNavController()
     val consumedSharedText = remember { arrayOfNulls<String>(1) }
-    val context = LocalContext.current
-    val clipboardChecked = remember { arrayOf(false) }
 
     NavHost(navController = navController, startDestination = Routes.LIST) {
 
@@ -104,16 +102,12 @@ fun AppNavHost(sharedText: String?) {
         }
     }
 
-    // 冷启动时预读剪贴板：像报修信息就直接弹确认页（每次进程只尝试一次）
-    LaunchedEffect(Unit) {
-        if (clipboardChecked[0] || !sharedText.isNullOrBlank()) return@LaunchedEffect
-        clipboardChecked[0] = true
-        val text = runCatching {
-            val manager = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-            manager.primaryClip?.getItemAt(0)?.coerceToText(context)?.toString()
-        }.getOrNull()
-        if (!text.isNullOrBlank() && looksLikeRepairInfo(text)) {
+    // 回到前台时剪贴板里出现「新的、像报修信息」的内容 → 弹确认页
+    LaunchedEffect(clipboardText) {
+        val text = clipboardText
+        if (!text.isNullOrBlank()) {
             navController.navigate(Routes.importWithText(text))
+            onClipboardConsumed()
         }
     }
 }

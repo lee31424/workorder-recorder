@@ -1,23 +1,30 @@
 package com.heating.repair
 
+import android.content.ClipboardManager
+import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.heating.repair.ui.nav.AppNavHost
-import com.heating.repair.ui.splash.SplashScreen
+import com.heating.repair.ui.nav.shouldShowImport
 import com.heating.repair.ui.theme.HeatingRepairTheme
-import kotlinx.coroutines.delay
 
 class MainActivity : ComponentActivity() {
 
     /** 从微信分享进来的文本；null 表示普通启动 */
     private var sharedText by mutableStateOf<String?>(null)
+
+    /** 需要在 UI 上自动弹出的剪贴板文本 */
+    private var clipboardText by mutableStateOf<String?>(null)
+
+    private val clipboardPrefs by lazy {
+        getSharedPreferences("clipboard_prefs", Context.MODE_PRIVATE)
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -26,20 +33,19 @@ class MainActivity : ComponentActivity() {
         setContent {
             val themeMode by app.graph.theme.mode.collectAsState()
             HeatingRepairTheme(mode = themeMode) {
-                var showSplash by androidx.compose.runtime.remember {
-                    androidx.compose.runtime.mutableStateOf(true)
-                }
-                LaunchedEffect(Unit) {
-                    delay(1_500)
-                    showSplash = false
-                }
-                if (showSplash) {
-                    SplashScreen()
-                } else {
-                    AppNavHost(sharedText = sharedText)
-                }
+                AppNavHost(
+                    sharedText = sharedText,
+                    clipboardText = clipboardText,
+                    onClipboardConsumed = { clipboardText = null }
+                )
             }
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // 等窗口真正拿到焦点后再读剪贴板（Android 10+ 对后台读剪贴板有限制）
+        window.decorView.post { checkClipboard() }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -48,9 +54,41 @@ class MainActivity : ComponentActivity() {
         sharedText = extractSharedText(intent)
     }
 
+    /**
+     * 每次回到前台都读一次剪贴板：
+     * - 与「上一次读取到的内容」一致 → 不处理
+     * - 内容不像报修信息 → 不弹
+     * - 只有既是新内容、又像报修信息，才弹确认页
+     */
+    private fun checkClipboard() {
+        // 这次是「分享进来」的，不重复弹
+        if (extractSharedText(intent) != null) return
+
+        val text = runCatching {
+            val manager = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+            manager.primaryClip?.getItemAt(0)?.coerceToText(this)?.toString()
+        }.getOrNull()
+
+        if (text.isNullOrBlank()) return
+
+        val lastRead = clipboardPrefs.getString(KEY_LAST_CLIPBOARD, null)
+        // 无论是否像报修信息，都记为「已读取」，避免下次重复判断
+        if (text != lastRead) {
+            clipboardPrefs.edit().putString(KEY_LAST_CLIPBOARD, text).apply()
+        }
+
+        if (shouldShowImport(text, lastRead)) {
+            clipboardText = text
+        }
+    }
+
     private fun extractSharedText(intent: Intent?): String? {
         if (intent?.action != Intent.ACTION_SEND) return null
         if (intent.type != "text/plain") return null
         return intent.getStringExtra(Intent.EXTRA_TEXT)?.takeIf { it.isNotBlank() }
+    }
+
+    private companion object {
+        const val KEY_LAST_CLIPBOARD = "last_clipboard_text"
     }
 }

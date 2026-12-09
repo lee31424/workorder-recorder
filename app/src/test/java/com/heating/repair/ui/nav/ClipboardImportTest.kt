@@ -6,14 +6,17 @@ import org.junit.Test
 
 class ClipboardImportTest {
 
+    private val repairText = """
+        红玉小区18号楼1单元102
+        餐厅暖气片冰凉
+        孟  13800000102
+    """.trimIndent()
+
+    // ---------------- looksLikeRepairInfo ----------------
+
     @Test
     fun `标准报修文本应触发自动导入`() {
-        val text = """
-            红玉小区18号楼1单元102
-            餐厅暖气片冰凉
-            孟  13800000102
-        """.trimIndent()
-        assertTrue(looksLikeRepairInfo(text))
+        assertTrue(looksLikeRepairInfo(repairText))
     }
 
     @Test
@@ -44,5 +47,40 @@ class ClipboardImportTest {
             "学府世家${i}号楼1单元101\n暖气不热\n1380000000$i"
         }
         assertFalse(looksLikeRepairInfo(many))
+    }
+
+    // ---------------- shouldShowImport ----------------
+
+    @Test
+    fun `第一次读到报修文本应弹出`() {
+        assertTrue(shouldShowImport(repairText, lastReadText = null))
+    }
+
+    @Test
+    fun `与上次读取相同则不弹`() {
+        assertFalse(shouldShowImport(repairText, lastReadText = repairText))
+    }
+
+    @Test
+    fun `内容变了且符合格式则弹出`() {
+        val changed = repairText.replace("13800000102", "13800000199")
+        assertTrue(shouldShowImport(changed, lastReadText = repairText))
+    }
+
+    @Test
+    fun `内容变了但不是报修信息则不弹`() {
+        assertFalse(shouldShowImport("晚上一起吃饭吗", lastReadText = repairText))
+    }
+
+    @Test
+    fun `空剪贴板不弹`() {
+        assertFalse(shouldShowImport(null, lastReadText = null))
+        assertFalse(shouldShowImport("", lastReadText = null))
+        assertFalse(shouldShowImport("   ", lastReadText = null))
+    }
+
+    @Test
+    fun `上次记录为空字符串时仍按新内容处理`() {
+        assertTrue(shouldShowImport(repairText, lastReadText = ""))
     }
 }
