@@ -20,7 +20,7 @@
 ```bash
 cd HeatingRepairAssistant
 
-# 解析器测试（21 条，含 17 条真实现场样本）
+# 解析器测试（35 条：23 条解析 + 12 条剪贴板判定）
 ./gradlew :app:testDebugUnitTest
 
 # 打包
@@ -94,7 +94,7 @@ app/src/main/java/com/heating/repair/
 ├─ parse/                   规范化 / 分段 / 字段抽取 / 置信度
 ├─ export/                  CsvExporter、SafIo
 └─ ui/
-   ├─ list/      列表：搜索、四页签、右滑删除、多选、状态角标菜单
+   ├─ list/      列表：搜索、四页签、左滑删除、多选、状态角标菜单
    ├─ imports/   粘贴/分享 → 解析 → 确认 → 保存
    ├─ detail/    全字段编辑 + 状态 + 拨号 + 历史
    ├─ settings/  设置 + 小区名单（二级页）
@@ -131,7 +131,8 @@ app/src/main/java/com/heating/repair/
 
 ## 八、测试
 
-`app/src/test/java/com/heating/repair/parse/TicketParserTest.kt` — 21 条用例，其中 17 条为现场真实消息（脱敏）。
+- `app/src/test/java/com/heating/repair/parse/TicketParserTest.kt` — 23 条解析用例，其中 17 条为现场真实消息（已脱敏）
+- `app/src/test/java/com/heating/repair/ui/nav/ClipboardImportTest.kt` — 12 条剪贴板判定用例（格式识别 + 去重）
 
 ---
 
