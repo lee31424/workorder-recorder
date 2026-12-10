@@ -8,7 +8,7 @@
 
 - 仓库：`lee31424/workorder-recorder-offline`
 - 包名：`com.heating.repair`
-- 版本：1.1.1（versionCode 7，正式版）
+- 版本：1.1.2（versionCode 8，正式版）
 - 最低系统：Android 8.0（minSdk 26）
 - **零权限**：不申请网络 / 存储 / 通讯录 / 电话权限
 - **不做任何备份**（`allowBackup=false`，无备份恢复功能）
@@ -150,6 +150,7 @@ app/src/main/java/com/heating/repair/
 
 | 版本 | versionCode | 内容 |
 |---|---|---|
+| 1.1.2 | 8 | 首页默认页签由「全部」改为「未完成」；忽略 .kotlin 构建产物 |
 | 1.1.1 | 7 | 仓库更名为 offline；README 增加在线版入口 |
 | 1.1.0 | 6 | 正式版：最近删除支持批量删除；回收站 14 天自动清理 |
 | 1.0.5 | 5 | 移除开屏页；剪贴板改为每次回前台预读（格式判断 + 与上次比对）；版本号改为自动读取 |
