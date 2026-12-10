@@ -1,9 +1,14 @@
-# 工单助手 (Work Order Recorder)
+# 工单助手 · 离线版 (Work Order Recorder — Offline)
+
+> **本仓库 = 离线版**：Android 单机运行，不需要网络、不需要账号，数据只存在手机上。
+>
+> **在线版（多端 / 云端同步）**：请移步 → <https://github.com/lee31424/workorder-recorder-online>
 
 完全离线、单机运行的安卓工单工具。从微信群复制/分享一段报修文本 → 自动解析成多条工单 → 人工确认修改 → 保存追踪。
 
+- 仓库：`lee31424/workorder-recorder-offline`
 - 包名：`com.heating.repair`
-- 版本：1.1.0（versionCode 6，正式版）
+- 版本：1.1.1（versionCode 7，正式版）
 - 最低系统：Android 8.0（minSdk 26）
 - **零权限**：不申请网络 / 存储 / 通讯录 / 电话权限
 - **不做任何备份**（`allowBackup=false`，无备份恢复功能）
@@ -144,6 +149,16 @@ app/src/main/java/com/heating/repair/
 
 | 版本 | versionCode | 内容 |
 |---|---|---|
+| 1.1.1 | 7 | 仓库更名为 offline；README 增加在线版入口 |
 | 1.1.0 | 6 | 正式版：最近删除支持批量删除；回收站 14 天自动清理 |
 | 1.0.5 | 5 | 移除开屏页；剪贴板改为每次回前台预读（格式判断 + 与上次比对）；版本号改为自动读取 |
 | 1.0.0 | 1 | 首个完整版本：离线工单、微信解析、状态/多选/最近删除/更早工单、深色模式、CSV 导出 |
+
+---
+
+## 相关仓库
+
+| 仓库 | 说明 |
+|---|---|
+| [workorder-recorder-offline](https://github.com/lee31424/workorder-recorder-offline) | **本仓库**：离线版，Android 单机，数据只存本地 |
+| [workorder-recorder-online](https://github.com/lee31424/workorder-recorder-online) | 在线版，多端 / 云端同步 |
